@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Open HTML file</title>
+<style>body{font:18px/1.4 system-ui,sans-serif;max-width:28rem;margin:3rem auto;padding:0 16px}input{font:inherit;width:100%}</style>
+</head>
+<body>
+<p id="info">Choose the HTML file. It will be kept in this browser and opened every time you visit this page.</p>
+<input id="pick" type="file" accept=".html,text/html">
+<hr>
+<p><b>Make a WhatsApp file.</b> Choose your HTML file and a new file is downloaded. Send that one in WhatsApp: opening it brings the content here.</p>
+<input id="make" type="file" accept=".html,text/html">
+<script>
+(function(){
+  var KEY = "loader:html";
+  if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(function(){});   // offline use
+
+  function show(html){                       // replace this page with the stored file
+    document.open(); document.write(html); document.close();
+  }
+  function keep(html){
+    try { localStorage.setItem(KEY, html); }
+    catch (e) { alert("Could not store the file in this browser."); }
+    show(html);
+  }
+  // link form: #h=<gzip + base64url of the HTML>
+  function unpack(text){
+    var bin = atob(text.replace(/-/g, "+").replace(/_/g, "/"));
+    var bytes = Uint8Array.from(bin, function(c){ return c.charCodeAt(0); });
+    var stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream("gzip"));
+    return new Response(stream).text();
+  }
+
+  document.getElementById("pick").addEventListener("change", function(){
+    if (this.files[0]) this.files[0].text().then(keep);
+  });
+
+  // build a small file that carries the chosen HTML to this page's own address
+  function pack(text){
+    var stream = new Blob([text]).stream().pipeThrough(new CompressionStream("gzip"));
+    return new Response(stream).arrayBuffer().then(function(buf){
+      var s = ""; new Uint8Array(buf).forEach(function(b){ s += String.fromCharCode(b); });
+      return btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+    });
+  }
+  document.getElementById("make").addEventListener("change", function(){
+    var f = this.files[0]; if (!f) return;
+    f.text().then(pack).then(function(data){
+      var url = location.origin + location.pathname + "#h=" + data;
+      var page = '<!DOCTYPE html><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Open</title>'
+        + '<p style="font:20px sans-serif;text-align:center;margin-top:3em"><a id="go" href="' + url + '">Open the sheet</a></p>'
+        + '<scr' + 'ipt>location.replace(document.getElementById("go").href)</scr' + 'ipt>';
+      var a = document.createElement("a");
+      a.href = URL.createObjectURL(new Blob([page], {type:"text/html"}));
+      a.download = "whatsapp-" + f.name; document.body.appendChild(a); a.click(); a.remove();
+    });
+  });
+
+  var saved = null;
+  try { saved = localStorage.getItem(KEY); } catch (e) {}
+  var hash = location.hash;
+
+  if (hash.indexOf("#h=") === 0){
+    history.replaceState(null, "", location.pathname);
+    unpack(hash.slice(3)).then(function(html){
+      // ask first: a link from a stranger must not silently put a page on your domain
+      if (html === saved || confirm("Open and keep the file from this link? Only accept a link you trust.")) keep(html);
+      else if (saved) show(saved);
+    }).catch(function(){ alert("The link is damaged or too long."); if (saved) show(saved); });
+  }
+  else if (saved && hash !== "#change") show(saved);
+})();
+</script>
+</body>
+</html>
