@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Production log</title>
+<script>
+(function(){
+  var KEY = "loader:html";
+  if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(function(){});   // offline use
+
+  function show(html){                       // replace this page with the stored file
+    document.open(); document.write(html); document.close();
+  }
+  function keep(html){
+    try { localStorage.setItem(KEY, html); }
+    catch (e) { alert("Could not store the file in this browser."); }
+    show(html);
+  }
+  // link form: #h=<gzip + base64url of the HTML>
+  function unpack(text){
+    var bin = atob(text.replace(/-/g, "+").replace(/_/g, "/"));
+    var bytes = Uint8Array.from(bin, function(c){ return c.charCodeAt(0); });
+    var stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream("gzip"));
+    return new Response(stream).text();
+  }
+
+  var saved = null;
+  try { saved = localStorage.getItem(KEY); } catch (e) {}
+  var hash = location.hash;
+
+  if (hash.indexOf("#h=") === 0){
+    history.replaceState(null, "", location.pathname);
+    unpack(hash.slice(3)).then(function(html){
+      // ask first: a link from a stranger must not silently put a page on your domain
+      if (html === saved || confirm("Open and keep the file from this link? Only accept a link you trust.")) keep(html);
+      else if (saved) show(saved);
+    }).catch(function(){ alert("The link is damaged or too long."); if (saved) show(saved); });
+  }
+  else if (saved) show(saved);
+})();
+</script>
