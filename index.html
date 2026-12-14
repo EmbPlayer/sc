@@ -4,7 +4,8 @@
 <title>Production log</title>
 <script>
 (function(){
-  var KEY = "loader:html";
+  // one key per page path: "/d" -> "loader:html:/d", "/j" -> "loader:html:/j", root -> "loader:html:/"
+  var KEY = "loader:html:" + (location.pathname.replace(/\/index\.html$/, "").replace(/\/+$/, "") || "/");
   if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(function(){});   // offline use
 
   function show(html){                       // replace this page with the stored file
